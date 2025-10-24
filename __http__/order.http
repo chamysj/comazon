@@ -1,0 +1,30 @@
+GET http://localhost:3000/orders
+
+###
+POST  http://localhost:3000/orders
+Content-Type: application/json
+
+{
+  "userId": "79a6130c-9530-4703-94b5-39109f70b1aa",
+  "orderItems": [
+    {
+        "unitPrice": 1000,
+        "quantity": 1,
+        "productId": "7a14ccf9-8b08-4e9a-8f0f-624dcf7d6d74"
+    }
+  ]
+}
+
+###
+GET http://localhost:3000/orders/2a3bf184-ec7b-4d5b-bf8b-55788870faa2
+
+###
+PATCH http://localhost:3000/orders/d62da696-5779-4102-b934-f16eae7049c4
+Content-Type:: application/json
+
+{
+  "status": "COMPLETE"
+}
+
+###
+DELETE http://localhost:3000/orders/2a3bf184-ec7b-4d5b-bf8b-55788870faa2

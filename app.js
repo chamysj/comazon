@@ -1,153 +1,346 @@
 import express from 'express';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { assert } from 'superstruct';
-import { CreateUser, PatchUser, CreateProduct, PatchProduct } from './structs.js';
+import {
+  CreateUser,
+  PatchUser,
+  CreateProduct,
+  PatchProduct,
+  CreateOrder,
+  PatchOrder,
+  SaveProduct,
+} from './structs.js';
+import cors from 'cors';
+import { PORT } from './constants.js';
 
 const app = express();
 app.use(express.json());
+app.use(cors());
 
 const prisma = new PrismaClient();
 
+function asyncHandler(handler) {
+  return async function (req, res) {
+    try {
+      await handler(req, res);
+    } catch (e) {
+      console.error(e);
+
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') {
+        res.sendStatus(404);
+      } else if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        res.status(400).send({ massege: e.massage });
+      } else if (e.name === 'Struct Error') {
+        res.status(400).send({ massege: e.massage });
+      } else {
+        res.status(500).send({ message: e.message });
+      }
+    }
+  };
+}
 // users
 
-app.post('/users', async (req, res) => {
-  assert(req.body, CreateUser);
-  const { userPreference, ...userFields } = req.body;
-  const user = await prisma.user.create({
-    data: {
-      ...userFields,
-      userPreference: {
-        create: userPreference,
+app.post(
+  '/users',
+  asyncHandler(async (req, res) => {
+    assert(req.body, CreateUser);
+    const { userPreference, ...userFields } = req.body;
+
+    const user = await prisma.user.create({
+      data: {
+        ...userFields,
+        userPreference: {
+          create: userPreference,
+        },
       },
-    },
-    include: {
-      userPreference: true,
-    },
-  });
-  res.status(201).send(user);
-});
-
-app.get('/users/:id', async (req, res) => {
-  const id = req.params.id;
-  const user = await prisma.user.findUnique({
-    where: { id },
-  });
-  if (user) {
+      include: {
+        userPreference: true,
+      },
+    });
+    res.status(201).send(user);
+  }),
+);
+app.get(
+  '/users/:id',
+  asyncHandler(async (req, res) => {
+    const id = req.params.id;
+    const user = await prisma.user.findUniqueOrThrow({
+      include: { userPreference: true },
+      where: { id },
+    });
     res.send(user);
-  } else {
-    res.status(404).send({ message: 'cannot found given id' });
-  }
-  res.send(user);
-});
+  }),
+);
+app.get(
+  '/users',
+  asyncHandler(async (req, res) => {
+    const { offset = 0, limit = 0, order = 'newest' } = req.query;
+    let orderBy;
+    switch (order) {
+      case 'oldest':
+        orderBy = { createdAt: 'asc' };
+        break;
+      case 'newest':
+        orderBy = { createdAt: 'desc' };
+        break;
+      default:
+        orderBy = { createdAt: 'desc' };
+    }
+    const users = await prisma.user.findMany({
+      orderBy,
+      skip: parseInt(offset),
+      take: parseInt(limit),
+      include: {
+        userPreference: true,
+      },
+    });
+    res.send(users);
+  }),
+);
 
-app.get('/users', async (req, res) => {
-  const { offset = 0, limit = 0, order = 'newest' } = req.query;
-  let orderBy;
-  switch (order) {
-    case 'oldest':
-      orderBy = { createdAt: 'asc' };
-      break;
-    case 'newest':
-      orderBy = { createdAt: 'desc' };
-      break;
-    default:
-      orderBy = { createdAt: 'desc' };
-  }
-  const users = await prisma.user.findMany({
-    orderBy,
-    skip: parseInt(offset),
-    take: parseInt(limit),
-  });
-  res.send(users);
-});
+app.patch(
+  '/users/:id',
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    assert(req.body, PatchUser);
+    const { userPreference, ...userFields } = req.body;
+    const user = await prisma.user.update({
+      where: { id },
+      data: {
+        ...userFields,
+        userPreference: {
+          update: userPreference,
+        },
+      },
+      include: {
+        userPreference: true,
+      },
+    });
+    res.send(user);
+  }),
+);
 
-app.patch('/users/:id', async (req, res) => {
-  const { id } = req.params;
-  const data = req.body;
-  try {
-    assert(data, PatchUser);
-  } catch (e) {
-    console.error(e);
-    return res.status(400).send();
-  }
-  assert(data, PatchUser);
-  const user = await prisma.user.update({
-    where: { id },
-    data,
-  });
-  res.send(user);
-});
+app.delete(
+  '/users/:id',
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const user = await prisma.user.delete({
+      where: { id },
+    });
+    res.send(user);
+  }),
+);
 
-app.delete('/users/:id', async (req, res) => {
-  const { id } = req.params;
-  const user = await prisma.user.delete({
-    where: { id },
-  });
-  res.send(user);
-});
+app.post(
+  '/users/:id/save',
+  asyncHandler(async (req, res) => {
+    assert(req.body, SaveProduct);
+    const { id: userId } = req.params;
+    const { productId } = req.body;
+    const data = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        saveItems: {
+          connect: {
+            id: productId,
+          },
+        },
+      },
+      include: {
+        saveItems: true,
+      },
+    });
+    res.status(201).send(data);
+  }),
+);
+
 //----------------------------------------------------
 
-app.get('/products', async (req, res) => {
-  const { offset = 0, limit = 0, order = 'newest', category } = req.query;
-  let orderBy;
-  switch (orderBy) {
-    case 'priceLowest':
-      orderBy = { price: 'asc' };
-      break;
-    case 'priceHighest':
-      orderBy = { price: 'desc' };
-      break;
-    case 'oldest':
-      orderBy = { createdAt: 'asc' };
-      break;
-    case 'newest':
-      orderBy = { createdAt: 'desc' };
-      break;
-    default:
-      orderBy = { createdAt: 'desc' };
-  }
-  const where = category ? { category } : {};
-  const products = await prisma.product.findMany({
-    where,
-    orderBy,
-    skip: parseInt(offset),
-    take: parseInt(limit),
-  });
-  res.send(products);
-});
+app.get(
+  '/products',
+  asyncHandler(async (req, res) => {
+    const { offset = 0, limit = 0, order = 'newest', category } = req.query;
+    let orderBy;
+    switch (orderBy) {
+      case 'priceLowest':
+        orderBy = { price: 'asc' };
+        break;
+      case 'priceHighest':
+        orderBy = { price: 'desc' };
+        break;
+      case 'oldest':
+        orderBy = { createdAt: 'asc' };
+        break;
+      case 'newest':
+        orderBy = { createdAt: 'desc' };
+        break;
+      default:
+        orderBy = { createdAt: 'desc' };
+    }
+    const where = category ? { category } : {};
+    const products = await prisma.product.findMany({
+      where,
+      orderBy,
+      skip: parseInt(offset),
+      take: parseInt(limit),
+    });
+    res.send(products);
+  }),
+);
 
-app.get('/products/:id', async (req, res) => {
-  const { id } = req.params;
-  const product = await prisma.product.findUnique({
-    where: { id },
-  });
-  res.send(product);
-});
-app.post('/products', async (req, res) => {
-  const data = req.body;
-  assert(data, CreateProduct);
-  const product = await prisma.product.create({
-    data,
-  });
-  res.status(201).send(product);
-});
+app.get(
+  '/products/:id',
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const product = await prisma.product.findUniqueOrThrow({
+      where: { id },
+    });
+    res.send(product);
+  }),
+);
 
-app.patch('/products/:id', async (req, res) => {
-  const { id } = req.params;
-  const data = req.body;
-  assert(data, PatchProduct);
-  const product = await prisma.product.update({
-    where: { id },
-    data,
-  });
-  res.send(product);
-});
+app.post(
+  '/products',
+  asyncHandler(async (req, res) => {
+    const data = req.body;
+    assert(data, CreateProduct);
+    const product = await prisma.product.create({
+      data,
+    });
+    res.status(201).send(product);
+  }),
+);
 
-app.delete('/products/:id', async (req, res) => {
-  const { id } = req.params;
-  const product = await prisma.product.delete({
-    where: { id },
-  });
-});
+app.patch(
+  '/products/:id',
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const data = req.body;
+    assert(data, PatchProduct);
+    const product = await prisma.product.update({
+      where: { id },
+      data,
+    });
+    res.send(product);
+  }),
+);
 
-app.listen(process.env.PORT || 3000, () => console.log('Server started'));
+app.delete(
+  '/products/:id',
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const product = await prisma.product.delete({
+      where: { id },
+    });
+    res.status(204).send(product);
+  }),
+);
+//---------------order-----------------
+app.get(
+  '/orders',
+  asyncHandler(async (req, res) => {
+    const data = prisma.order.findMany();
+    res.send(data);
+  }),
+);
+
+app.get(
+  '/orders/:id',
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { id },
+      include: {
+        orderItems: {
+          include: {
+            product: true,
+          },
+        },
+      },
+    });
+    let total = 0;
+    order.orderItems.forEach((orderItem) => {
+      total += orderItem.unitPrice * orderItem.quantity;
+    });
+    order.total = total;
+    res.send(order);
+  }),
+);
+
+app.post(
+  '/orders',
+  asyncHandler(async (req, res) => {
+    assert(req.body, CreateOrder);
+    const { orderItems, ...orderProperties } = req.body;
+
+    const productIds = orderItems.map((orderItem) => orderItem.productId);
+
+    function getQuantity(productId) {
+      const orderItem = orderItems.find((orderItem) => orderItem.productId === productId);
+      return orderItem.quantity;
+    }
+    //재고가 충분한가
+    const products = await prisma.product.findMany({
+      where: { id: { in: productIds } },
+    });
+    const isSufficientStock = products.every((product) => {
+      const { id, stock } = product;
+      return stock >= getQuantity(id);
+    });
+
+    if (!isSufficientStock) {
+      return res.status(500).send({ massage: '재고가 부족합니다.' });
+    }
+    // 트랜잭션
+
+    const quries = productIds.map((id) => {
+      return prisma.product.update({
+        where: { id },
+        data: { stock: { decrement: getQuantity(id) } },
+      });
+    });
+
+    const [order] = await prisma.$transaction([
+      prisma.order.create({
+        data: {
+          user: {
+            connect: { id: orderProperties.userId },
+          },
+          orderItems: {
+            create: orderItems,
+          },
+        },
+        include: {
+          orderItems: true,
+        },
+      }),
+      ...quries,
+    ]);
+    res.send(order);
+  }),
+);
+
+app.patch(
+  '/orders/:id',
+  asyncHandler(async (req, res) => {
+    assert(req.body, PatchOrder);
+    const { id } = req.params;
+    const { status } = req.body;
+    const data = await prisma.order.update({
+      where: { id },
+      data: { status },
+    });
+    res.send(data);
+  }),
+);
+
+app.delete(
+  '/orders/:id',
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    await prisma.order.delete({ where: { id } });
+    res.sendStatus(204);
+  }),
+);
+
+app.listen(PORT || 3000, () => console.log('Server started'));

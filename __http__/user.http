@@ -1,11 +1,11 @@
-GET http://localhost:3000/users?order=newest&offset=3&limit=1
+GET http://localhost:3000/users?order=newest&offset=3&limit=5
 
 ###
 POST http://localhost:3000/users
 Content-Type: application/json
 
 {
-  "email": "tes345523445644111@acodeit.kr",
+  "email": "tes333242543342144111@acodeit.kr",
   "firstName": "Test",
   "lastName": "Kim",
   "address": "ff",
@@ -15,16 +15,27 @@ Content-Type: application/json
 }
 
 ###
-GET http://localhost:3000/users/3b1d4ec9-2985-407e-ad1f-7a3463f4c8ee
+GET http://localhost:3000/users/4d759cb3-7369-4f46-9656-d6663cec173e
 
 ###
-PATCH http://localhost:3000/users/70e1e61d-f2ae-4d7d-bf8f-d65eafdb6a45
+PATCH http://localhost:3000/users/4d759cb3-7369-4f46-9656-d6663cec173e
 Content-Type: application/json
 
 {
-  "firstName": "bingbing",
-  "lastName": "choi"
+  "firstName": "bingbillng",
+  "userPreference": {
+    "receiveEmail": false
+  }
 }
 
 ###
 DELETE http://localhost:3000/users/3b1d4ec9-2985-407e-ad1f-7a3463f4c8ee
+
+###
+POST http://localhost:3000/users/4d759cb3-7369-4f46-9656-d6663cec173e
+Content-Type: application/json
+
+{
+  "productId": "4d759cb3-7369-4f46-9656-d6663cec173e"  
+}
+

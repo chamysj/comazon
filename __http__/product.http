@@ -12,6 +12,7 @@ Content-Type: application/json
 "stock" : 100
 }
 
+###
 
 PATCH http://localhost:3000/products/f8c95e63-ba05-4e2d-8a61-9e5b07d4ccdb
 Content-Type: application/json
